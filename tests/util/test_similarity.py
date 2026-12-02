@@ -923,8 +923,7 @@ def test_maxsim_takes_no_data_dependent_branch() -> None:
     b_mask = torch.ones(3, 5, dtype=torch.bool)
     b_mask[1] = False
 
-    # backend="eager" keeps this about graph capture. Lowering maxsim is a separate concern: inductor
-    # rejects the in-place masked_fill_ against a broadcast mask in _maxsim_score_documents.
+    # backend="eager" keeps this about graph capture, not about lowering maxsim.
     compiled = torch.compile(maxsim, fullgraph=True, backend="eager")
     scores = compiled(queries, documents, b_mask=b_mask)
     assert torch.allclose(scores, maxsim(queries, documents, b_mask=b_mask))
