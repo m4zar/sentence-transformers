@@ -397,11 +397,21 @@ def test_maxsim_score_documents_broadcasts_the_document_mask(mask_shape: tuple[i
     assert torch.equal(_maxsim_score_documents(queries, documents, None, document_mask), expected)
 
 
-def test_maxsim_score_documents_rejects_a_3d_document_mask() -> None:
-    """A document mask with an extra leading axis raises instead of being reshaped into place."""
-    with pytest.raises(RuntimeError):
+@pytest.mark.parametrize(
+    "mask_shape, error, match",
+    [
+        ((1, 5, 6), RuntimeError, "must match the size of tensor"),
+        ((6,), RuntimeError, "must match the size of tensor"),
+        ((), IndexError, "Dimension out of range"),
+    ],
+)
+def test_maxsim_score_documents_rejects_a_document_mask_that_is_not_2d(
+    mask_shape: tuple[int, ...], error: type[Exception], match: str
+) -> None:
+    """A 3D, 1D or 0-d document mask raises here instead of being expanded or reshaped into place."""
+    with pytest.raises(error, match=match):
         _maxsim_score_documents(
-            torch.randn(2, 3, 4), torch.randn(5, 6, 4), None, torch.ones(1, 5, 6, dtype=torch.bool)
+            torch.randn(2, 3, 4), torch.randn(5, 6, 4), None, torch.ones(mask_shape, dtype=torch.bool)
         )
 
 
