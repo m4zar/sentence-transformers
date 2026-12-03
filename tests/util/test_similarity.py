@@ -408,7 +408,7 @@ def test_maxsim_score_documents_broadcasts_the_document_mask(mask_shape: tuple[i
 def test_maxsim_score_documents_rejects_a_document_mask_that_is_not_2d(
     mask_shape: tuple[int, ...], error: type[Exception], match: str
 ) -> None:
-    """A 3D, 1D or 0-d document mask raises here instead of being expanded or reshaped into place."""
+    """These 3D, 1D and 0-d document masks raise here instead of being expanded or reshaped into place."""
     with pytest.raises(error, match=match):
         _maxsim_score_documents(
             torch.randn(2, 3, 4), torch.randn(5, 6, 4), None, torch.ones(mask_shape, dtype=torch.bool)
