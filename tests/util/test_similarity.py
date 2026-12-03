@@ -415,6 +415,15 @@ def test_maxsim_score_documents_rejects_a_document_mask_that_is_not_2d(
         )
 
 
+@pytest.mark.parametrize("query_shape, document_shape", [((3, 4), (5, 6, 4)), ((2, 3, 4, 1), (5, 6, 4))])
+def test_maxsim_score_documents_rejects_embeddings_that_are_not_3d(
+    query_shape: tuple[int, ...], document_shape: tuple[int, ...]
+) -> None:
+    """Embeddings with the wrong number of axes raise the einsum's RuntimeError."""
+    with pytest.raises(RuntimeError, match="number of subscripts"):
+        _maxsim_score_documents(torch.randn(query_shape), torch.randn(document_shape), None, None)
+
+
 def test_maxsim_pairwise_matches_maxsim_diagonal() -> None:
     """maxsim_pairwise(q, d) must equal the diagonal of the full maxsim(q, d) matrix, even with padding."""
     # randn gives mixed-sign similarities and the documents have different lengths, so the padded maxsim

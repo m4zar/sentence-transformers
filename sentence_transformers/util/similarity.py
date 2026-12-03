@@ -508,11 +508,11 @@ def _maxsim_score_documents(a: Tensor, b: Tensor, a_mask: Tensor | None, b_mask:
         return _fill_empty_document_scores(
             torch.zeros(a.shape[0], b.shape[0], dtype=torch.float32, device=b.device), empty
         )
-    a_batch, q_tokens, dim = a.shape
-    b_batch, d_tokens, b_dim = b.shape
     # Only a 2D document mask is viewed along bmm's flattened token axis, any other one takes the einsum path.
-    use_bmm = dim == b_dim != 1 and (b_mask is None or b_mask.dim() == 2)
+    use_bmm = a.dim() == b.dim() == 3 and a.shape[2] == b.shape[2] != 1 and (b_mask is None or b_mask.dim() == 2)
     if use_bmm:
+        a_batch, q_tokens, dim = a.shape
+        b_batch, d_tokens, _ = b.shape
         # bmm rather than einsum: einsum returns a permuted view, which is slow to fill and reduce on MPS.
         scores = torch.bmm(
             a.reshape(1, a_batch * q_tokens, dim), b.permute(2, 0, 1).reshape(1, dim, b_batch * d_tokens)
