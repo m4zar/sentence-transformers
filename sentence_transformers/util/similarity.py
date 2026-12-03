@@ -510,14 +510,16 @@ def _maxsim_score_documents(a: Tensor, b: Tensor, a_mask: Tensor | None, b_mask:
         )
     a_batch, q_tokens, dim = a.shape
     b_batch, d_tokens, b_dim = b.shape
-    if dim == b_dim:
+    use_bmm = dim == b_dim != 1
+    if use_bmm:
         # bmm rather than einsum: einsum returns a permuted view, which is slow to fill and reduce on MPS.
         scores = torch.bmm(
             a.reshape(1, a_batch * q_tokens, dim), b.permute(2, 0, 1).reshape(1, dim, b_batch * d_tokens)
         )
         mask_shape = (1, 1, b_batch * d_tokens)
     else:
-        # einsum also broadcasts an embedding dimension of 1 against the other side's, bmm does not.
+        # einsum also broadcasts an embedding dimension of 1 against the other side's, bmm does not. With 1
+        # on both sides it multiplies and sums without bmm, which rounds the gradients differently.
         scores = torch.einsum("ash,bth->abst", a, b)
         mask_shape = (1, b_batch, 1, d_tokens)
     # Documents reduced with max, so masked (padding) tokens are sent to the dtype minimum: multiplying
@@ -534,7 +536,7 @@ def _maxsim_score_documents(a: Tensor, b: Tensor, a_mask: Tensor | None, b_mask:
             b_mask = b_mask.expand(b_batch, d_tokens)
         scores.masked_fill_(~b_mask.bool().reshape(mask_shape), torch.finfo(scores.dtype).min)
     # Query-token maxima in float32, so the sum does not accumulate on the coarse bf16 grid.
-    if dim == b_dim:
+    if use_bmm:
         scores = scores.view(a_batch, q_tokens, b_batch, d_tokens).max(dim=-1).values.transpose(1, 2).contiguous()
     else:
         scores = scores.max(dim=-1).values

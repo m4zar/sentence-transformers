@@ -370,6 +370,21 @@ def test_maxsim_broadcasts_an_embedding_dimension_of_one() -> None:
         assert torch.equal(maxsim(queries, documents, b_mask=document_mask), expected)
 
 
+def test_maxsim_gradients_with_an_embedding_dimension_of_one_on_both_sides() -> None:
+    """With one-number embeddings on both sides, the gradients round as einsum's do."""
+    generator = torch.Generator().manual_seed(0)
+    queries = torch.randn(5, 8, 1, generator=generator)
+    documents = torch.randn(7, 11, 1, generator=generator)
+    weights = torch.rand(5, 7, generator=generator)
+    inputs = [queries.clone().requires_grad_(), documents.clone().requires_grad_()]
+    expected_inputs = [queries.clone().requires_grad_(), documents.clone().requires_grad_()]
+    (maxsim(*inputs) * weights).sum().backward()
+    expected = torch.einsum("ash,bth->abst", *expected_inputs).max(dim=-1).values.sum(dim=-1)
+    (expected * weights).sum().backward()
+    for tensor, expected_tensor in zip(inputs, expected_inputs):
+        assert torch.equal(tensor.grad, expected_tensor.grad)
+
+
 @pytest.mark.parametrize("dim", [1, 4])
 @pytest.mark.parametrize("mask_shape", [(1, 6), (1, 1)])
 def test_maxsim_score_documents_broadcasts_the_document_mask(mask_shape: tuple[int, int], dim: int) -> None:
