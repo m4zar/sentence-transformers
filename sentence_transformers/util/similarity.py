@@ -531,7 +531,7 @@ def _maxsim_score_documents(a: Tensor, b: Tensor, a_mask: Tensor | None, b_mask:
     # instead (matching xtr_scores). Parity tests pass against PyLate because real tokens dominate the
     # max in practice, but the dtype-min approach is the more correct one and the one we keep.
     if b_mask is not None:
-        if b_mask.dim() == 2 and b_mask.shape != b.shape[:2]:
+        if b_mask.shape != b.shape[:2]:
             # A (1, d_tokens) or (1, 1) mask covers every document: view it at (b_batch, d_tokens).
             b_mask = b_mask.expand(b_batch, d_tokens)
         scores.masked_fill_(~b_mask.bool().reshape(mask_shape), torch.finfo(scores.dtype).min)

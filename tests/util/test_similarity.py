@@ -397,6 +397,14 @@ def test_maxsim_score_documents_broadcasts_the_document_mask(mask_shape: tuple[i
     assert torch.equal(_maxsim_score_documents(queries, documents, None, document_mask), expected)
 
 
+def test_maxsim_score_documents_rejects_a_3d_document_mask() -> None:
+    """A document mask with an extra leading axis raises instead of being reshaped into place."""
+    with pytest.raises(RuntimeError):
+        _maxsim_score_documents(
+            torch.randn(2, 3, 4), torch.randn(5, 6, 4), None, torch.ones(1, 5, 6, dtype=torch.bool)
+        )
+
+
 def test_maxsim_pairwise_matches_maxsim_diagonal() -> None:
     """maxsim_pairwise(q, d) must equal the diagonal of the full maxsim(q, d) matrix, even with padding."""
     # randn gives mixed-sign similarities and the documents have different lengths, so the padded maxsim
