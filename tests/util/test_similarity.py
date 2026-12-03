@@ -356,6 +356,19 @@ def test_maxsim_query_mask_excludes_query_tokens() -> None:
     assert torch.allclose(maxsim(query, document, a_mask=mask), torch.tensor([[0.0]]))
 
 
+def test_maxsim_broadcasts_an_embedding_dimension_of_one() -> None:
+    """One side with embedding dimension 1 broadcasts against the other side's dimension, as in einsum."""
+    generator = torch.Generator().manual_seed(0)
+    wide = torch.randn(2, 3, 4, generator=generator)
+    narrow = torch.randn(5, 6, 1, generator=generator)
+    for queries, documents in ((wide, narrow), (narrow, wide)):
+        document_mask = torch.arange(documents.shape[1]) <= torch.arange(len(documents)).unsqueeze(1)
+        similarities = torch.einsum("ash,bth->abst", queries, documents)
+        similarities = similarities.masked_fill(~document_mask[None, :, None], torch.finfo(similarities.dtype).min)
+        expected = similarities.max(dim=-1).values.sum(dim=-1)
+        assert torch.equal(maxsim(queries, documents, b_mask=document_mask), expected)
+
+
 def test_maxsim_pairwise_matches_maxsim_diagonal() -> None:
     """maxsim_pairwise(q, d) must equal the diagonal of the full maxsim(q, d) matrix, even with padding."""
     # randn gives mixed-sign similarities and the documents have different lengths, so the padded maxsim

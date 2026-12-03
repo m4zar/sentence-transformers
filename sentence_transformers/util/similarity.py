@@ -509,9 +509,17 @@ def _maxsim_score_documents(a: Tensor, b: Tensor, a_mask: Tensor | None, b_mask:
             torch.zeros(a.shape[0], b.shape[0], dtype=torch.float32, device=b.device), empty
         )
     a_batch, q_tokens, dim = a.shape
-    b_batch, d_tokens, _ = b.shape
-    # bmm rather than einsum: einsum returns a permuted view, which is slow to fill and reduce on MPS.
-    scores = torch.bmm(a.reshape(1, a_batch * q_tokens, dim), b.permute(2, 0, 1).reshape(1, dim, b_batch * d_tokens))
+    b_batch, d_tokens, b_dim = b.shape
+    if dim == b_dim:
+        # bmm rather than einsum: einsum returns a permuted view, which is slow to fill and reduce on MPS.
+        scores = torch.bmm(
+            a.reshape(1, a_batch * q_tokens, dim), b.permute(2, 0, 1).reshape(1, dim, b_batch * d_tokens)
+        )
+        mask_shape = (1, 1, b_batch * d_tokens)
+    else:
+        # einsum also broadcasts an embedding dimension of 1 against the other side's, bmm does not.
+        scores = torch.einsum("ash,bth->abst", a, b)
+        mask_shape = (1, b_batch, 1, d_tokens)
     # Documents reduced with max, so masked (padding) tokens are sent to the dtype minimum: multiplying
     # by 0 would let a padding token win the max over a genuinely negative similarity, and a finite fill
     # (e.g. _EMPTY_DOCUMENT_SCORE, a final-score sentinel) could still be undercut by unnormalized real
@@ -521,10 +529,13 @@ def _maxsim_score_documents(a: Tensor, b: Tensor, a_mask: Tensor | None, b_mask:
     # instead (matching xtr_scores). Parity tests pass against PyLate because real tokens dominate the
     # max in practice, but the dtype-min approach is the more correct one and the one we keep.
     if b_mask is not None:
-        scores.masked_fill_(~b_mask.bool().reshape(1, 1, b_batch * d_tokens), torch.finfo(scores.dtype).min)
+        scores.masked_fill_(~b_mask.bool().reshape(mask_shape), torch.finfo(scores.dtype).min)
     # Query-token maxima in float32, so the sum does not accumulate on the coarse bf16 grid.
-    scores = scores.view(a_batch, q_tokens, b_batch, d_tokens).max(dim=-1).values
-    scores = scores.transpose(1, 2).contiguous().float()
+    if dim == b_dim:
+        scores = scores.view(a_batch, q_tokens, b_batch, d_tokens).max(dim=-1).values.transpose(1, 2).contiguous()
+    else:
+        scores = scores.max(dim=-1).values
+    scores = scores.float()
     if a_mask is not None:
         scores = scores * a_mask.unsqueeze(1)
     scores = scores.sum(dim=-1)
