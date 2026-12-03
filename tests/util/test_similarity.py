@@ -10,6 +10,7 @@ from sentence_transformers.sparse_encoder import SparseEncoder
 from sentence_transformers.util import similarity
 from sentence_transformers.util.similarity import (
     _chunk_ranges,
+    _maxsim_score_documents,
     cos_sim,
     dot_score,
     euclidean_sim,
@@ -367,6 +368,18 @@ def test_maxsim_broadcasts_an_embedding_dimension_of_one() -> None:
         similarities = similarities.masked_fill(~document_mask[None, :, None], torch.finfo(similarities.dtype).min)
         expected = similarities.max(dim=-1).values.sum(dim=-1)
         assert torch.equal(maxsim(queries, documents, b_mask=document_mask), expected)
+
+
+@pytest.mark.parametrize("dim", [1, 4])
+@pytest.mark.parametrize("mask_shape", [(1, 6), (1, 1)])
+def test_maxsim_score_documents_broadcasts_the_document_mask(mask_shape: tuple[int, int], dim: int) -> None:
+    """A document mask of shape (1, d_tokens) or (1, 1) applies to every document, as if expanded."""
+    generator = torch.Generator().manual_seed(0)
+    queries = torch.randn(2, 3, 4, generator=generator)
+    documents = torch.randn(5, 6, dim, generator=generator)
+    document_mask = torch.arange(mask_shape[1]).expand(mask_shape) < 4
+    expected = _maxsim_score_documents(queries, documents, None, document_mask.expand(5, 6))
+    assert torch.equal(_maxsim_score_documents(queries, documents, None, document_mask), expected)
 
 
 def test_maxsim_pairwise_matches_maxsim_diagonal() -> None:
