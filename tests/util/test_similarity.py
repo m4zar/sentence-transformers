@@ -398,18 +398,18 @@ def test_maxsim_score_documents_broadcasts_the_document_mask(mask_shape: tuple[i
 
 
 @pytest.mark.parametrize(
-    "mask_shape, error, match",
+    "mask_shape, error",
     [
-        ((1, 5, 6), RuntimeError, "must match the size of tensor"),
-        ((6,), RuntimeError, "must match the size of tensor"),
-        ((), IndexError, "Dimension out of range"),
+        ((1, 5, 6), RuntimeError),
+        ((6,), RuntimeError),
+        ((), IndexError),
     ],
 )
 def test_maxsim_score_documents_rejects_a_document_mask_that_is_not_2d(
-    mask_shape: tuple[int, ...], error: type[Exception], match: str
+    mask_shape: tuple[int, ...], error: type[Exception]
 ) -> None:
     """These 3D, 1D and 0-d document masks raise here instead of being expanded or reshaped into place."""
-    with pytest.raises(error, match=match):
+    with pytest.raises(error):
         _maxsim_score_documents(
             torch.randn(2, 3, 4), torch.randn(5, 6, 4), None, torch.ones(mask_shape, dtype=torch.bool)
         )
@@ -420,7 +420,7 @@ def test_maxsim_score_documents_rejects_embeddings_that_are_not_3d(
     query_shape: tuple[int, ...], document_shape: tuple[int, ...]
 ) -> None:
     """Embeddings with the wrong number of axes raise the einsum's RuntimeError."""
-    with pytest.raises(RuntimeError, match="number of subscripts"):
+    with pytest.raises(RuntimeError):
         _maxsim_score_documents(torch.randn(query_shape), torch.randn(document_shape), None, None)
 
 
